@@ -238,11 +238,13 @@ export async function getLatestContent(
 export async function getPromptsPaginated(options: {
   offset?: number;
   limit?: number;
+  page?: number;
   category?: string;
   query?: string;
 }) {
-  const offset = options.offset || 0;
   const limit = Math.min(options.limit || 20, 50);
+  const safePage = Math.max(options.page || 1, 1);
+  const offset = options.offset ?? ((safePage - 1) * limit);
   const category = options.category;
   const query = options.query;
 
@@ -331,11 +333,18 @@ export async function getPromptsPaginated(options: {
 
   // Check if there are more items
   const hasMore = prompts.length === limit;
+  const totalItems = await db.prompt.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const page = Math.min(safePage, totalPages);
 
   return {
     prompts: promptsWithVotes,
     hasMore,
     nextOffset: hasMore ? offset + limit : null,
+    page,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
   };
 }
 
@@ -368,13 +377,47 @@ export async function getPromptsCategories() {
 export async function getInstructionsPaginated(options: {
   offset?: number;
   limit?: number;
+  page?: number;
+  category?: string;
+  query?: string;
 }) {
-  const offset = options.offset || 0;
   const limit = Math.min(options.limit || 20, 50);
+  const safePage = Math.max(options.page || 1, 1);
+  const offset = options.offset ?? ((safePage - 1) * limit);
+  const category = options.category;
+  const query = options.query;
+
+  const whereConditions: any[] = [{ status: ContentStatus.APPROVED }];
+
+  if (category && category !== 'all') {
+    const normalizedCategory = category.toLowerCase();
+    whereConditions.push({
+      OR: [
+        { tags: { has: `category:${normalizedCategory}` } },
+        { tags: { has: normalizedCategory } },
+        { language: { equals: normalizedCategory, mode: 'insensitive' as const } },
+        { framework: { equals: normalizedCategory, mode: 'insensitive' as const } },
+      ],
+    });
+  }
+
+  if (query && query.trim()) {
+    const searchTerm = query.trim();
+    whereConditions.push({
+      OR: [
+        { title: { contains: searchTerm, mode: 'insensitive' as const } },
+        { description: { contains: searchTerm, mode: 'insensitive' as const } },
+        { content: { contains: searchTerm, mode: 'insensitive' as const } },
+        { tags: { has: searchTerm.toLowerCase() } },
+      ],
+    });
+  }
+
+  const where = whereConditions.length > 1 ? { AND: whereConditions } : whereConditions[0];
 
   // Optimized query: Only fetch needed fields
   const instructions = await db.instruction.findMany({
-    where: { status: ContentStatus.APPROVED },
+    where,
     select: {
       id: true,
       title: true,
@@ -433,11 +476,18 @@ export async function getInstructionsPaginated(options: {
   })) as unknown as InstructionWithAuthor[];
 
   const hasMore = instructions.length === limit;
+  const totalItems = await db.instruction.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const page = Math.min(safePage, totalPages);
 
   return {
     instructions: instructionsWithVotes,
     hasMore,
     nextOffset: hasMore ? offset + limit : null,
+    page,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
   };
 }
 
@@ -470,11 +520,13 @@ export async function getInstructionsStats() {
 export async function getToolsPaginated(options: {
   offset?: number;
   limit?: number;
+  page?: number;
   category?: string;
   query?: string;
 }) {
-  const offset = options.offset || 0;
   const limit = Math.min(options.limit || 20, 50);
+  const safePage = Math.max(options.page || 1, 1);
+  const offset = options.offset ?? ((safePage - 1) * limit);
   const category = options.category;
   const query = options.query;
 
@@ -563,11 +615,18 @@ export async function getToolsPaginated(options: {
   })) as unknown as ToolWithAuthor[];
 
   const hasMore = tools.length === limit;
+  const totalItems = await db.tool.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const page = Math.min(safePage, totalPages);
 
   return {
     tools: toolsWithVotes,
     hasMore,
     nextOffset: hasMore ? offset + limit : null,
+    page,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
   };
 }
 
@@ -596,11 +655,13 @@ export async function getToolsCategories() {
 export async function getMcpsPaginated(options: {
   offset?: number;
   limit?: number;
+  page?: number;
   category?: string;
   query?: string;
 }) {
-  const offset = options.offset || 0;
   const limit = Math.min(options.limit || 20, 50);
+  const safePage = Math.max(options.page || 1, 1);
+  const offset = options.offset ?? ((safePage - 1) * limit);
   const category = options.category;
   const query = options.query;
 
@@ -693,11 +754,18 @@ export async function getMcpsPaginated(options: {
   })) as unknown as McpWithAuthor[];
 
   const hasMore = mcps.length === limit;
+  const totalItems = await db.mcpServer.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const page = Math.min(safePage, totalPages);
 
   return {
     mcps: mcpsWithVotes,
     hasMore,
     nextOffset: hasMore ? offset + limit : null,
+    page,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
   };
 }
 
@@ -730,10 +798,12 @@ export async function getMcpsStats() {
 export async function getAgentsPaginated(options: {
   offset?: number;
   limit?: number;
+  page?: number;
   category?: string;
 }) {
-  const offset = options.offset || 0;
   const limit = Math.min(options.limit || 20, 50);
+  const safePage = Math.max(options.page || 1, 1);
+  const offset = options.offset ?? ((safePage - 1) * limit);
   const category = options.category;
 
   // Build where clause
@@ -808,11 +878,18 @@ export async function getAgentsPaginated(options: {
   })) as unknown as AgentWithAuthor[];
 
   const hasMore = agents.length === limit;
+  const totalItems = await db.agent.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const page = Math.min(safePage, totalPages);
 
   return {
     agents: agentsWithVotes,
     hasMore,
     nextOffset: hasMore ? offset + limit : null,
+    page,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
   };
 }
 

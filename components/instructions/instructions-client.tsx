@@ -17,6 +17,8 @@ interface InstructionsClientProps {
   };
   initialHasMore: boolean;
   initialOffset: number;
+  initialCategory?: string;
+  initialQuery?: string;
 }
 
 export function InstructionsClient({
@@ -24,6 +26,8 @@ export function InstructionsClient({
   initialStats,
   initialHasMore: initialHasMoreProp,
   initialOffset: initialOffsetProp,
+  initialCategory,
+  initialQuery,
 }: InstructionsClientProps) {
   const [instructions, setInstructions] = useState<InstructionWithAuthor[]>(initialInstructions);
   const [loading, setLoading] = useState(false);
@@ -46,7 +50,20 @@ export function InstructionsClient({
     }
 
     try {
-      const response = await fetch(`/api/instructions?offset=${currentOffset}&limit=20`);
+      const params = new URLSearchParams({
+        offset: String(currentOffset),
+        limit: '20',
+      });
+
+      if (initialCategory) {
+        params.set('category', initialCategory);
+      }
+
+      if (initialQuery) {
+        params.set('query', initialQuery);
+      }
+
+      const response = await fetch(`/api/instructions?${params.toString()}`);
       const data = await response.json();
       
       if (reset) {
@@ -67,7 +84,7 @@ export function InstructionsClient({
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [offset]);
+  }, [offset, initialCategory, initialQuery]);
 
   // Fetch stats (total instructions, featured, languages) separately so they are accurate
   useEffect(() => {

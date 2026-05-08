@@ -1,4 +1,5 @@
 import { AgentsClient } from './agents-client';
+import { SsrPaginationNav } from '@/components/seo/ssr-pagination-nav';
 import { getAgentsPaginated, getAgentsStats } from '@/lib/prisma-helpers';
 import type { Metadata } from 'next';
 import { getBaseUrl } from '@/lib/metadata';
@@ -8,12 +9,13 @@ interface AgentsPageProps {
     category?: string;
     query?: string;
     tags?: string;
+    page?: string;
   }>;
 }
 
 export async function generateMetadata({ searchParams }: AgentsPageProps): Promise<Metadata> {
   const params = await searchParams;
-  const hasFilters = params.category || params.query || params.tags;
+  const hasFilters = params.category || params.query || params.tags || params.page;
   const baseUrl = getBaseUrl();
   const baseAgentsUrl = `${baseUrl}/agents`;
 
@@ -45,23 +47,34 @@ export async function generateMetadata({ searchParams }: AgentsPageProps): Promi
 export default async function AgentsPage({ searchParams }: AgentsPageProps) {
   const params = await searchParams;
   const category = params.category || 'all';
+  const page = Math.max(parseInt(params.page || '1', 10) || 1, 1);
 
   // Fetch initial data on server
   const [agentsData, statsData] = await Promise.all([
     getAgentsPaginated({
-      offset: 0,
       limit: 20,
+      page,
       category: category !== 'all' ? category : undefined,
     }),
     getAgentsStats(),
   ]);
 
   return (
-    <AgentsClient
-      initialAgents={agentsData.agents}
-      initialStats={statsData}
-      initialHasMore={agentsData.hasMore}
-      initialOffset={agentsData.nextOffset || 0}
-    />
+    <>
+      <AgentsClient
+        initialAgents={agentsData.agents}
+        initialStats={statsData}
+        initialHasMore={agentsData.hasMore}
+        initialOffset={agentsData.nextOffset || 0}
+      />
+      <div className="mx-auto max-w-7xl px-4 pb-12">
+        <SsrPaginationNav
+          basePath="/agents"
+          currentPage={agentsData.page}
+          totalPages={agentsData.totalPages}
+          query={{ category: category !== 'all' ? category : undefined }}
+        />
+      </div>
+    </>
   );
 }

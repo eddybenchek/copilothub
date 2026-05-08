@@ -1,20 +1,62 @@
 import Link from 'next/link';
 import { InstructionsClient } from '@/components/instructions/instructions-client';
+import { SsrPaginationNav } from '@/components/seo/ssr-pagination-nav';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { getInstructionsPaginated, getInstructionsStats } from '@/lib/prisma-helpers';
 import type { Metadata } from 'next';
+import { getBaseUrl } from '@/lib/metadata';
 
-export const metadata: Metadata = {
-  title: 'Copilot Instructions - CopilotHub',
-  description: 'Comprehensive coding standards and best practices that apply to specific file patterns for GitHub Copilot.',
-};
+interface InstructionsPageProps {
+  searchParams: Promise<{
+    category?: string;
+    query?: string;
+    tags?: string;
+    page?: string;
+  }>;
+}
 
-export default async function InstructionsPage() {
+export async function generateMetadata({ searchParams }: InstructionsPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const hasFilters = params.category || params.query || params.tags || params.page;
+  const baseUrl = getBaseUrl();
+  const baseInstructionsUrl = `${baseUrl}/instructions`;
+
+  if (hasFilters) {
+    return {
+      title: 'Copilot Instructions - CopilotHub',
+      description: 'Comprehensive coding standards and best practices that apply to specific file patterns for GitHub Copilot.',
+      alternates: {
+        canonical: baseInstructionsUrl,
+      },
+      robots: {
+        index: false,
+        follow: true,
+      },
+    };
+  }
+
+  return {
+    title: 'Copilot Instructions - CopilotHub',
+    description: 'Comprehensive coding standards and best practices that apply to specific file patterns for GitHub Copilot.',
+    alternates: {
+      canonical: baseInstructionsUrl,
+    },
+  };
+}
+
+export default async function InstructionsPage({ searchParams }: InstructionsPageProps) {
+  const params = await searchParams;
+  const category = params.category || 'all';
+  const query = params.query || '';
+  const page = Math.max(parseInt(params.page || '1', 10) || 1, 1);
+
   // Fetch initial data on server
   const [instructionsData, statsData] = await Promise.all([
     getInstructionsPaginated({
-      offset: 0,
       limit: 20,
+      page,
+      category: category !== 'all' ? category : undefined,
+      query: query || undefined,
     }),
     getInstructionsStats(),
   ]);
@@ -70,7 +112,17 @@ export default async function InstructionsPage() {
         initialStats={statsData}
         initialHasMore={instructionsData.hasMore}
         initialOffset={instructionsData.nextOffset || 0}
+        initialCategory={category !== 'all' ? category : undefined}
+        initialQuery={query || undefined}
       />
+      <div className="mx-auto max-w-7xl px-4 pb-12">
+        <SsrPaginationNav
+          basePath="/instructions"
+          currentPage={instructionsData.page}
+          totalPages={instructionsData.totalPages}
+          query={{ category: category !== 'all' ? category : undefined, query: query || undefined }}
+        />
+      </div>
     </>
   );
 }
